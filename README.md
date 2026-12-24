@@ -134,7 +134,7 @@ To use the fingerprint sensor in macOS, you need the two security firmware files
 3. Extract `fpcsheng.mbn` with the helper script:
 
 	```sh
-	python3 tools/extract_fpcsheng.py /path/to/NON-HLOS.bin
+	python3 tools/extract_fpcsheng.py /path/to/images/NON-HLOS.bin
 	```
 
 	On success, `fpcsheng.mbn` will be extracted to the current directory.

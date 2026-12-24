@@ -132,7 +132,7 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 3. 使用工具脚本提取 `fpcsheng.mbn`：
 
     ```sh
-    python3 tools/extract_fpcsheng.py /path/to/NON-HLOS.bin
+    python3 tools/extract_fpcsheng.py /path/to/images/NON-HLOS.bin
     ```
     执行成功后 `fpcsheng.mbn` 会被提取到当前目录下。
 
