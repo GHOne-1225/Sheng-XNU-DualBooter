@@ -137,6 +137,8 @@ class WorkflowAndScriptChecks(unittest.TestCase):
         self.assertIn("repository: UniXNU/UniXNU-sheng", text)
         self.assertIn("ref: main", text)
         self.assertIn("tools/patch_unixnu_sheng.py", text)
+        self.assertNotIn("--device-dir", text)
+        self.assertIn('args=(device --partition-gib "$MACOS_PARTITION_GIB"', text)
         self.assertIn("tools/build_dualboot_images.py", text)
         self.assertIn("name: installation-seed-", text)
         self.assertIn("name: images-", text)

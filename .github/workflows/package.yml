@@ -165,7 +165,7 @@ jobs:
             echo "::error::macos_partition_gib must be an integer >= 64 GiB, got '$MACOS_PARTITION_GIB'" >&2
             exit 1
           fi
-          args=(--device-dir device --partition-gib "$MACOS_PARTITION_GIB" \
+          args=(device --partition-gib "$MACOS_PARTITION_GIB" \
                 --report "$RUNNER_TEMP/unixnu-patch.json" \
                 --github-output "$GITHUB_OUTPUT")
           if [ -n "$INPUT_DATA_GIB" ]; then
