@@ -126,7 +126,10 @@ Requires Python 3.11+ and the `ipsw` tool (install it with `brew install blackto
 
 To use the fingerprint sensor in macOS, you need the two security firmware files `keymint.mbn` and `fpcsheng.mbn`:
 
-1. Download and extract the official Xiaomi Pad 6S Pro fastboot ROM (any version, for example `sheng_images_OS3.0.306.0.WNXCNXM_16.0`).
+1. Download and extract the official Xiaomi Pad 6S Pro fastboot ROM.  
+
+    > Any version, for example `sheng_images_OS3.0.306.0.WNXCNXM_16.0`
+
 2. `keymint.mbn` can be found directly in the `images` directory of the extracted firmware folder.
 3. Extract `fpcsheng.mbn` with the helper script:
 

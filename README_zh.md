@@ -124,7 +124,10 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 
 如果想在 macOS 中使用指纹传感器，则必须取得 `keymint.mbn` 与 `fpcsheng.mbn` 两个安全固件文件，方法如下：
 
-1. 下载 Xiaomi Pad 6S Pro 原厂线刷包并将其解压，版本不限（例如 `sheng_images_OS3.0.306.0.WNXCNXM_16.0`）
+1. 下载 Xiaomi Pad 6S Pro 原厂线刷包并将其解压，版本不限。  
+
+    > 例如 `sheng_images_OS3.0.306.0.WNXCNXM_16.0`
+
 2. 在解压好的固件文件夹中的 `images` 目录中可以直接找到 `keymint.mbn`。
 3. 使用工具脚本提取 `fpcsheng.mbn`：
 
