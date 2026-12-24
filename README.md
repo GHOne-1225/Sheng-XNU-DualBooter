@@ -68,4 +68,6 @@ Requires Python 3.11+ and the `ipsw` tool (install it with `brew install blackto
 	fastboot flash unixnu unixnu-root.img
 	```
 
-For technical details, see [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md).
+===
+
+- **This repository has no affiliation with Xiaomi or Apple, and it does not contain any binary files from Xiaomi or Apple.**

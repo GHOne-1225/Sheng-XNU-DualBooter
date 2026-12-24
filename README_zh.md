@@ -68,4 +68,6 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 	fastboot flash unixnu unixnu-root.img
 	```
 
-详细技术说明见 [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md)。 
+===
+
+- **本仓库与 Xiaomi 和 Apple 没有任何关系, 亦不包含任何来自 Xiaomi 和 Apple 的二进制文件.**
