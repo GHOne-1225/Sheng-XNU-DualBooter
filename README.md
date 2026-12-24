@@ -122,6 +122,22 @@ Requires Python 3.11+ and the `ipsw` tool (install it with `brew install blackto
 	fastboot flash unixnu unixnu-root.img
 	```
 
-===
+## 4. Extract fingerprint firmware (Optional)
+
+To use the fingerprint sensor in macOS, you need the two security firmware files `keymint.mbn` and `fpcsheng.mbn`:
+
+1. Download and extract the official Xiaomi Pad 6S Pro fastboot ROM (any version, for example `sheng_images_OS3.0.306.0.WNXCNXM_16.0`).
+2. `keymint.mbn` can be found directly in the `images` directory of the extracted firmware folder.
+3. Extract `fpcsheng.mbn` with the helper script:
+
+	```sh
+	python3 tools/extract_fpcsheng.py /path/to/NON-HLOS.bin
+	```
+
+	On success, `fpcsheng.mbn` will be extracted to the current directory.
+4. Copy both files to `/private/var/ngpu/firmware/qcom/sm8550/sheng/` on the tablet running macOS, then reboot the tablet.
+5. After rebooting, open the built-in `Xiaomi Fingerprint` app to enroll and manage fingerprints.
+
+---
 
 - **This repository has no affiliation with Xiaomi or Apple, and it does not contain any binary files from Xiaomi or Apple.**
