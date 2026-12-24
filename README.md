@@ -25,8 +25,12 @@ Run all commands below from the `Sheng-XNU-DualBooter` directory.
 
 	```sh
 	adb devices
+	adb shell 'umount /sdcard 2>/dev/null || true'
+	adb shell 'grep -E " /(data|sdcard) " /proc/mounts'
 	python3 UniXNU/scripts/dual_sys/partition.py inspect
 	```
+
+	Make sure the mount output contains `/data` but not `/sdcard`.
 
 5. Preview the partition layout (`--size-gib` must match the `macos_partition_gib` used for the boot image; `>=64`):
 

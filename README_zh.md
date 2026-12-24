@@ -23,8 +23,12 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 
 	```sh
 	adb devices
+	adb shell 'umount /sdcard 2>/dev/null || true'
+	adb shell 'grep -E " /(data|sdcard) " /proc/mounts'
 	python3 UniXNU/scripts/dual_sys/partition.py inspect
 	```
+
+	确认挂载输出中只有 `/data`、没有 `/sdcard`。
 
 5. 预览分区方案（`--size-gib` 必须与构建 boot 镜像时填写的 `macos_partition_gib` 一致；最小 `64`）：
 
