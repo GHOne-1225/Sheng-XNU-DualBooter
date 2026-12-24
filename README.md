@@ -138,7 +138,7 @@ To use the fingerprint sensor in macOS, you need the two security firmware files
 	```
 
 	On success, `fpcsheng.mbn` will be extracted to the current directory.
-4. Copy both files to `/private/var/ngpu/firmware/qcom/sm8550/sheng/` on the tablet running macOS, then reboot the tablet.
+4. Copy both files to `/private/var/ngpu/firmware/qcom/sm8550/sheng/` on the macOS, then reboot the tablet.
 5. After rebooting, open the built-in `Xiaomi Fingerprint` app to enroll and manage fingerprints.
 
 ---
