@@ -5,17 +5,68 @@ HyperOS + UniXNU dual-boot boot selector for Xiaomi Pad 6S Pro (`sheng`, SM8550)
 
 ![Sheng-XNU-DualBooter boot menu preview (HyperOS selected)](preview.jpg)
 
-## Build the boot image
+## 1. Partition the device
+
+Partitioning modifies `userdata` and the GPT; back up important data first.  
+You need a compatible TWRP (root ADB, able to decrypt and mount `/data`), Python 3.10+, and `adb`.  
+Run all commands below from the `Sheng-XNU-DualBooter` directory.
 
 1. **Fork this project** to your GitHub account.
-2. Open **Actions → package-dualboot → Run workflow** in your repository.
-3. Fill in the parameters and click **Run workflow**:
+
+2. Open **Actions → build-f2fs-shrink → Run workflow** in your repository, download the `f2fs-shrink` artifact, and place the extracted `f2fs-shrink` file in the `Sheng-XNU-DualBooter` directory.
+
+3. If `UniXNU` is not cloned yet, clone it in the `Sheng-XNU-DualBooter` directory:
+
+	```sh
+	git clone --depth 1 https://github.com/UniXNU/UniXNU.git
+	```
+
+4. Boot into TWRP, decrypt and mount `/data`, keep MTP off, and confirm the device is visible to ADB:
+
+	```sh
+	adb devices
+	python3 UniXNU/scripts/dual_sys/partition.py inspect
+	```
+
+5. Preview the partition layout (`--size-gib` must match the `macos_partition_gib` used for the boot image; `>=64`):
+
+	```sh
+	python3 UniXNU/scripts/dual_sys/partition.py plan \
+	  --size-gib 128 \
+	  --helper ./f2fs-shrink \
+	  --output out/dual_sys/preview
+	```
+
+6. Apply the partition layout and enter the confirmation text shown on screen. Keep the device powered during the operation:
+
+	```sh
+	python3 UniXNU/scripts/dual_sys/partition.py apply \
+	  --size-gib 128 \
+	  --helper ./f2fs-shrink \
+	  --output out/dual_sys/applied
+	```
+
+7. Reboot into TWRP, decrypt and mount `/data`, then verify the new layout:
+
+	```sh
+	adb reboot recovery
+	# After TWRP is ready, decrypt and mount /data
+	python3 UniXNU/scripts/dual_sys/partition.py verify \
+	  --plan out/dual_sys/applied/plan.json
+	```
+
+After verification, reboot into HyperOS and confirm it starts normally before flashing the `unixnu` root image and dual-boot boot image.
+
+## 2. Build the boot image
+
+1. Open **Actions → package-dualboot → Run workflow** in your repository.
+2. Fill in the parameters and click **Run workflow**:
    - `macos_partition_gib`: size of the `unixnu` partition reserved for macOS, in GiB; minimum `64`, default `128`.
    - `ram`: choose the memory variant, `all` (8gb / 12gb / 16gb) or a single variant.
    - Leave the other options at their defaults.
-4. Wait for the workflow to finish, then download the artifact from this run's **Artifacts**:
+3. Wait for the workflow to finish, then download the artifact from this run's **Artifacts**:
    - `dualboot-images-...`: dual-boot boot images, containing the corresponding `boot-dualboot-<ram>gb.img`.
-5. Put the device into Fastboot mode, then test and flash (choose the variant matching the device RAM; the examples use 12gb, replace the file for 8gb / 16gb):
+4. Put the device into Fastboot mode, then test and flash (choose the variant matching the device RAM; the examples use 12gb, replace the file for 8gb / 16gb):
 
 	```sh
 	# First test boot temporarily without writing any partition:
@@ -34,7 +85,7 @@ HyperOS + UniXNU dual-boot boot selector for Xiaomi Pad 6S Pro (`sheng`, SM8550)
 	fastboot reboot
 	```
 
-## Create the userdata image
+## 3. Create the userdata image
 
 Requires Python 3.11+ and the `ipsw` tool (install it with `brew install blacktop/tap/ipsw`).
 
@@ -43,7 +94,6 @@ Requires Python 3.11+ and the `ipsw` tool (install it with `brew install blackto
 2. In the `Sheng-XNU-DualBooter` directory, prepare the official repositories:
 
 	```sh
-	git clone --depth 1 https://github.com/UniXNU/UniXNU.git
 	git clone --depth 1 https://github.com/UniXNU/UniXNU-sheng.git
 	```
 

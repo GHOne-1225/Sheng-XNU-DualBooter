@@ -5,17 +5,66 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 
 ![Sheng-XNU-DualBooter 启动菜单预览（选中 HyperOS）](preview.jpg)
 
-## 构建 boot 镜像
+## 1. 设备分区
+
+分区会修改 `userdata` 和 GPT，请先备份重要数据。需要支持 root ADB、可解密并挂载 `/data` 的 TWRP，以及主机上的 Python 3.10+ 和 `adb`。以下命令均在 `Sheng-XNU-DualBooter` 目录下执行。
 
 1. **Fork 本项目** 到你的 GitHub 账号。
-2. 打开仓库的 **Actions → package-dualboot → Run workflow**。
-3. 填写参数后点击 **Run workflow**：
+
+2. 打开仓库的 **Actions → build-f2fs-shrink → Run workflow**，下载 `f2fs-shrink` 产物，解压得到 `f2fs-shrink` 文件并放到 `Sheng-XNU-DualBooter` 目录中。
+
+3. 如果还没有 `UniXNU` 仓库，在 `Sheng-XNU-DualBooter` 目录下克隆：
+
+	```sh
+	git clone --depth 1 https://github.com/UniXNU/UniXNU.git
+	```
+
+4. 设备重启进入 TWRP，解密并挂载 `/data`，关闭 MTP，确认 ADB 能识别设备：
+
+	```sh
+	adb devices
+	python3 UniXNU/scripts/dual_sys/partition.py inspect
+	```
+
+5. 预览分区方案（`--size-gib` 必须与构建 boot 镜像时填写的 `macos_partition_gib` 一致；最小 `64`）：
+
+	```sh
+	python3 UniXNU/scripts/dual_sys/partition.py plan \
+	  --size-gib 128 \
+	  --helper ./f2fs-shrink \
+	  --output out/dual_sys/preview
+	```
+
+6. 执行分区并按屏幕提示输入确认文本，期间保持供电：
+
+	```sh
+	python3 UniXNU/scripts/dual_sys/partition.py apply \
+	  --size-gib 128 \
+	  --helper ./f2fs-shrink \
+	  --output out/dual_sys/applied
+	```
+
+7. 重启进入 TWRP，解密并挂载 `/data` 后验证新分区布局：
+
+	```sh
+	adb reboot recovery
+	# 在 TWRP 中解密并挂载 /data 后执行
+	python3 UniXNU/scripts/dual_sys/partition.py verify \
+	  --plan out/dual_sys/applied/plan.json
+	```
+
+验证通过后，重启进入 HyperOS 确认能正常启动，再继续刷入 `unixnu` 根镜像和双系统 boot 镜像。
+
+## 2. 构建 boot 镜像
+
+1. 打开仓库的 **Actions → package-dualboot → Run workflow**。
+2. 填写参数后点击 **Run workflow**：
    - `macos_partition_gib`：留给 macOS 的 `unixnu` 分区大小，单位为 GiB，最小 `64`，默认 `128`。
    - `ram`：选择要构建的内存版本 `all`（8gb / 12gb / 16gb）或单个版本。
    - 其余选项保持默认即可。
-4. 等待工作流构建完成，在本次运行的 **Artifacts** 中下载：
+3. 等待工作流构建完成，在本次运行的 **Artifacts** 中下载：
    - `dualboot-images-...`：双系统引导镜像，包含对应的 `boot-dualboot-<ram>gb.img`。
-5. 设备进入 Fastboot 模式后测试并写入（按设备内存选择对应版本，下面以 12gb 为例；8gb / 16gb 请换成对应文件）：
+4. 设备进入 Fastboot 模式后测试并写入（按设备内存选择对应版本，以 12gb 为例；8gb / 16gb 请换成对应文件）：
 
 	```sh
     #先临时启动测试，不写入任何分区：
@@ -34,7 +83,7 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
     fastboot reboot
     ```
 
-## 创建 userdata 镜像
+## 3. 创建 userdata 镜像
 
 需要 Python 3.11+ 及 `ipsw` 工具（使用 `brew install blacktop/tap/ipsw` 命令进行安装）  
 
@@ -43,7 +92,6 @@ Xiaomi Pad 6S Pro（`sheng`，SM8550）澎湃OS + UniXNU 双启动引导器。
 2. 在 `Sheng-XNU-DualBooter` 目录下准备官方仓库：
 
 	```sh
-	git clone --depth 1 https://github.com/UniXNU/UniXNU.git
 	git clone --depth 1 https://github.com/UniXNU/UniXNU-sheng.git
 	```
 

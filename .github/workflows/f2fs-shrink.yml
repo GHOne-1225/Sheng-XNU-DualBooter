@@ -1,0 +1,39 @@
+name: build-f2fs-shrink
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/f2fs-shrink.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out official UniXNU helper source
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: main
+          sparse-checkout: scripts/dual_sys
+
+      - name: Build static AArch64 helper
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          mkdir -p out
+          aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
+            scripts/dual_sys/f2fs-shrink.c -o out/f2fs-shrink
+          file out/f2fs-shrink
+          file -b out/f2fs-shrink | grep -Eq 'ARM aarch64.*statically linked'
+
+      - name: Upload f2fs-shrink
+        uses: actions/upload-artifact@v4
+        with:
+          name: f2fs-shrink
+          path: out/f2fs-shrink
+          if-no-files-found: error
+          retention-days: 90
