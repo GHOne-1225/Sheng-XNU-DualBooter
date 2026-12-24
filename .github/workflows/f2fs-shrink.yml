@@ -24,6 +24,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          # The two F2FS superblock copies legitimately differ in version[256]
+          # (the kernel version string) after mounting under a recovery kernel.
+          # Compare everything except that field and keep all geometry checks.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('scripts/dual_sys/f2fs-shrink.c')
+          text = source.read_text()
+          old = '    if (memcmp(s, t, 3072) || le32(s) != F2FS_MAGIC || le32(s + 16) != 12 ||'
+          new = (
+              '    /* Skip version[256] at superblock offset 1668: recovery and OS kernels\n'
+              '       legitimately leave different kernel version strings in the two copies. */\n'
+              '    if (memcmp(s, t, 1668) || memcmp(s + 1668 + 256, t + 1668 + 256, 3072 - 1668 - 256) ||\n'
+              '        le32(s) != F2FS_MAGIC || le32(s + 16) != 12 ||'
+          )
+          if old not in text:
+              raise SystemExit('f2fs-shrink.c superblock comparison changed; update the workflow patch')
+          source.write_text(text.replace(old, new, 1))
+          PY
           mkdir -p out
           aarch64-linux-gnu-gcc -static -O2 -Wall -Wextra -Werror \
             scripts/dual_sys/f2fs-shrink.c -o out/f2fs-shrink
