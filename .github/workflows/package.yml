@@ -235,11 +235,11 @@ jobs:
             NEED_PREBUILT_LLD=1
           fi
           if [ "$NEED_PREBUILT_LLD" = 1 ]; then
-            echo "Fetching prebuilt LLVM 19.1.7 macOS-X64 binary archive for lld-link / clang..."
+            echo "Fetching prebuilt LLVM 19.1.7 macOS-X64 binary archive (matching clang + lld-link 19.1.7)..."
             mkdir -p "$PREBUILT_LLVM_DIR"
             curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz" \
               | tar -xJ -C "$PREBUILT_LLVM_DIR" --strip-components=1
-            [ -n "$LLVM_PREFIX" ] || LLVM_PREFIX="$PREBUILT_LLVM_DIR"
+            LLVM_PREFIX="$PREBUILT_LLVM_DIR"
           fi
           LLD_LINK_BIN=""
           for cand_lld in "$LLVM_PREFIX/bin/lld-link" "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" "$PREBUILT_LLVM_DIR/bin/lld-link"; do
@@ -301,6 +301,8 @@ jobs:
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
             [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
+          "$TOOLCHAIN_DIR/clang" --version | head -n 1
+          "$TOOLCHAIN_DIR/lld-link" --version
           [ "$ok" = 1 ]
 
       - name: platform seed
