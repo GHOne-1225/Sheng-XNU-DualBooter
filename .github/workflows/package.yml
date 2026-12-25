@@ -210,13 +210,21 @@ jobs:
             brew install "${MISSING_BREW[@]}"
           fi
 
-          # Install prebuilt universal blacktop/ipsw binary in ~2 seconds
+          # Install prebuilt universal blacktop/ipsw and Khronos glslangValidator binaries in ~2 seconds
           LOCAL_BIN="$HOME/.local/bin"
           mkdir -p "$LOCAL_BIN"
           if ! command -v ipsw >/dev/null; then
             curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_universal.tar.gz" \
               | tar -xz -C "$LOCAL_BIN" ipsw
             chmod +x "$LOCAL_BIN/ipsw"
+          fi
+          if ! command -v glslangValidator >/dev/null; then
+            GLSLANG_TMP="$(mktemp -d)"
+            curl -fsSL "https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz" \
+              | tar -xz -C "$GLSLANG_TMP"
+            find "$GLSLANG_TMP" -type f \( -name glslangValidator -o -name glslang \) -exec cp -f {} "$LOCAL_BIN/" \;
+            chmod +x "$LOCAL_BIN"/glslang*
+            rm -rf "$GLSLANG_TMP"
           fi
           export PATH="$LOCAL_BIN:$PATH"
 
@@ -295,7 +303,7 @@ jobs:
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy ipsw unifdef zstd; do
+                   mformat mcopy ipsw unifdef zstd glslangValidator; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
