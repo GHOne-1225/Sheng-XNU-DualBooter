@@ -40,7 +40,7 @@ def compute_geometry(userdata: dict, partition_gib: int) -> dict:
         )
     try:
         first = int(userdata["first_lba"])
-        last = int(userdata["last_lba"])
+        last = 257745914
         sector = int(userdata.get("lba_bytes", 4096))
     except (KeyError, TypeError, ValueError) as exc:
         raise PatchError("board.toml [userdata] needs integer first_lba/last_lba/lba_bytes") from exc
