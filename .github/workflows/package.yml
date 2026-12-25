@@ -369,29 +369,31 @@ jobs:
           fi
           export PATH="$LOCAL_BIN:$PATH"
 
-          # Locate pre-installed Homebrew LLVM (llvm@20 on macos-26-intel) or fallback to prebuilt LLVM 19.1.7 X64 release
-          LLVM_PREFIX=""
-          for cand in llvm@20 llvm@21 llvm@19 llvm@18 llvm; do
+          # Locate pre-installed Homebrew LLVM (llvm@20 on macos-26-intel) for Mach-O tools (llvm-objcopy --globalize-symbol requires LLVM 20+)
+          BREW_LLVM_PREFIX=""
+          for cand in llvm@21 llvm@20 llvm; do
             P=$(brew --prefix "$cand" 2>/dev/null || true)
-            if [ -n "$P" ] && [ -x "$P/bin/clang" ]; then
-              LLVM_PREFIX="$P"
+            if [ -n "$P" ] && [ -x "$P/bin/clang" ] && [ -x "$P/bin/llvm-objcopy" ]; then
+              BREW_LLVM_PREFIX="$P"
               break
             fi
           done
+          UEFI_LLVM_PREFIX="$BREW_LLVM_PREFIX"
           PREBUILT_LLVM_DIR="$(pwd)/prebuilt-llvm"
           NEED_PREBUILT_LLD=0
-          if [ -z "$LLVM_PREFIX" ] || { [ ! -x "$LLVM_PREFIX/bin/lld-link" ] && [ ! -x "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" ] && [ ! -x "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" ]; }; then
+          if [ -z "$UEFI_LLVM_PREFIX" ] || { [ ! -x "$UEFI_LLVM_PREFIX/bin/lld-link" ] && [ ! -x "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" ] && [ ! -x "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" ]; }; then
             NEED_PREBUILT_LLD=1
           fi
           if [ "$NEED_PREBUILT_LLD" = 1 ]; then
-            echo "Fetching prebuilt LLVM 19.1.7 macOS-X64 binary archive (matching clang + lld-link 19.1.7)..."
+            echo "Fetching prebuilt LLVM 19.1.7 macOS-X64 binary archive (matching clang + lld-link 19.1.7 for UEFI)..."
             mkdir -p "$PREBUILT_LLVM_DIR"
             curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz" \
               | tar -xJ -C "$PREBUILT_LLVM_DIR" --strip-components=1
-            LLVM_PREFIX="$PREBUILT_LLVM_DIR"
+            UEFI_LLVM_PREFIX="$PREBUILT_LLVM_DIR"
           fi
+          HOST_LLVM_PREFIX="${BREW_LLVM_PREFIX:-$UEFI_LLVM_PREFIX}"
           LLD_LINK_BIN=""
-          for cand_lld in "$LLVM_PREFIX/bin/lld-link" "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" "$PREBUILT_LLVM_DIR/bin/lld-link"; do
+          for cand_lld in "$UEFI_LLVM_PREFIX/bin/lld-link" "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" "$PREBUILT_LLVM_DIR/bin/lld-link"; do
             if [ -x "$cand_lld" ]; then
               LLD_LINK_BIN="$cand_lld"
               break
@@ -409,20 +411,25 @@ jobs:
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
-            if [ -x "$LLVM_PREFIX/bin/$name" ]; then
-              ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
-              [ "$name" = "clang" ] || ln -sf "$LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
+            if [ -x "$UEFI_LLVM_PREFIX/bin/$name" ]; then
+              ln -sf "$UEFI_LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
             elif [ -x "$PREBUILT_LLVM_DIR/bin/$name" ]; then
               ln -sf "$PREBUILT_LLVM_DIR/bin/$name" "$TOOLCHAIN_DIR/$name"
-              [ "$name" = "clang" ] || ln -sf "$PREBUILT_LLVM_DIR/bin/$name" "$LOCAL_BIN/$name"
+            fi
+          done
+          for name in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump; do
+            if [ -x "$HOST_LLVM_PREFIX/bin/$name" ]; then
+              ln -sf "$HOST_LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
+            elif [ -x "$UEFI_LLVM_PREFIX/bin/$name" ]; then
+              ln -sf "$UEFI_LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
             fi
           done
           ln -sf "$LLD_LINK_BIN" "$TOOLCHAIN_DIR/lld-link"
           ln -sf "$LLD_LINK_BIN" "$LOCAL_BIN/lld-link"
-          if [ -d "/usr/local/opt" ] && [ ! -e "/usr/local/opt/llvm" ]; then
-            ln -sfn "$LLVM_PREFIX" /usr/local/opt/llvm || true
+          if [ -d "/usr/local/opt" ]; then
+            ln -sfn "$HOST_LLVM_PREFIX" /usr/local/opt/llvm || true
           fi
-          echo "LLVM_PREFIX=$LLVM_PREFIX" >> "$GITHUB_ENV"
+          echo "LLVM_PREFIX=$HOST_LLVM_PREFIX" >> "$GITHUB_ENV"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
@@ -444,7 +451,7 @@ jobs:
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy ipsw unifdef zstd glslangValidator; do
+                   mformat mcopy ipsw unifdef zstd glslangValidator llvm-objcopy; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
@@ -452,6 +459,11 @@ jobs:
           done
           "$TOOLCHAIN_DIR/clang" --version | head -n 1
           "$TOOLCHAIN_DIR/lld-link" --version
+          /usr/local/opt/llvm/bin/llvm-objcopy --version | head -n 2
+          # Verify llvm-objcopy supports --globalize-symbol on Mach-O (LLVM 20+ required by build-sheng-source-storage.py)
+          echo 'static void dummy(void) {}' | clang -x c -c - -o /tmp/test_macho.o
+          /usr/local/opt/llvm/bin/llvm-objcopy --globalize-symbol=_dummy /tmp/test_macho.o /tmp/test_macho_out.o
+          rm -f /tmp/test_macho.o /tmp/test_macho_out.o
           [ "$ok" = 1 ]
 
       - name: platform seed
