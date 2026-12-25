@@ -66,7 +66,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -192,22 +192,88 @@ jobs:
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
 
       - name: tools
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          # Only install lightweight C utilities missing from the runner image (never compile llvm/lld/python from source)
+          MISSING_BREW=()
+          command -v dtc >/dev/null || MISSING_BREW+=(dtc)
+          command -v mformat >/dev/null || MISSING_BREW+=(mtools)
+          [ -d "$(brew --prefix bison 2>/dev/null || true)/bin" ] || MISSING_BREW+=(bison)
+          command -v pkgconf >/dev/null || command -v pkg-config >/dev/null || MISSING_BREW+=(pkgconf)
+          command -v unifdef >/dev/null || MISSING_BREW+=(unifdef)
+          command -v zstd >/dev/null || MISSING_BREW+=(zstd)
+          [ -d "$(brew --prefix openssl@3 2>/dev/null || true)" ] || MISSING_BREW+=(openssl@3)
+          command -v rustup >/dev/null || MISSING_BREW+=(rustup)
+          if [ "${#MISSING_BREW[@]}" -gt 0 ]; then
+            brew install "${MISSING_BREW[@]}"
+          fi
+
+          # Install prebuilt universal blacktop/ipsw binary in ~2 seconds
+          LOCAL_BIN="$HOME/.local/bin"
+          mkdir -p "$LOCAL_BIN"
+          if ! command -v ipsw >/dev/null; then
+            curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_universal.tar.gz" \
+              | tar -xz -C "$LOCAL_BIN" ipsw
+            chmod +x "$LOCAL_BIN/ipsw"
+          fi
+          export PATH="$LOCAL_BIN:$PATH"
+
+          # Locate pre-installed Homebrew LLVM (llvm@20 on macos-26-intel) or fallback to prebuilt LLVM 19.1.7 X64 release
+          LLVM_PREFIX=""
+          for cand in llvm@20 llvm@21 llvm@19 llvm@18 llvm; do
+            P=$(brew --prefix "$cand" 2>/dev/null || true)
+            if [ -n "$P" ] && [ -x "$P/bin/clang" ]; then
+              LLVM_PREFIX="$P"
+              break
+            fi
+          done
+          PREBUILT_LLVM_DIR="$(pwd)/prebuilt-llvm"
+          NEED_PREBUILT_LLD=0
+          if [ -z "$LLVM_PREFIX" ] || { [ ! -x "$LLVM_PREFIX/bin/lld-link" ] && [ ! -x "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" ] && [ ! -x "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" ]; }; then
+            NEED_PREBUILT_LLD=1
+          fi
+          if [ "$NEED_PREBUILT_LLD" = 1 ]; then
+            echo "Fetching prebuilt LLVM 19.1.7 macOS-X64 binary archive for lld-link / clang..."
+            mkdir -p "$PREBUILT_LLVM_DIR"
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz" \
+              | tar -xJ -C "$PREBUILT_LLVM_DIR" --strip-components=1
+            [ -n "$LLVM_PREFIX" ] || LLVM_PREFIX="$PREBUILT_LLVM_DIR"
+          fi
+          LLD_LINK_BIN=""
+          for cand_lld in "$LLVM_PREFIX/bin/lld-link" "$(brew --prefix lld@20 2>/dev/null || true)/bin/lld-link" "$(brew --prefix lld 2>/dev/null || true)/bin/lld-link" "$PREBUILT_LLVM_DIR/bin/lld-link"; do
+            if [ -x "$cand_lld" ]; then
+              LLD_LINK_BIN="$cand_lld"
+              break
+            fi
+          done
+          [ -n "$LLD_LINK_BIN" ] || { echo "Failed to locate lld-link" >&2; exit 1; }
+
           BISON_PREFIX=$(brew --prefix bison)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
+            echo "$LOCAL_BIN"
             echo "$HOME/.cargo/bin"
             echo "$BISON_PREFIX/bin"
           } >> "$GITHUB_PATH"
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
-            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+            if [ -x "$LLVM_PREFIX/bin/$name" ]; then
+              ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+              [ "$name" = "clang" ] || ln -sf "$LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
+            elif [ -x "$PREBUILT_LLVM_DIR/bin/$name" ]; then
+              ln -sf "$PREBUILT_LLVM_DIR/bin/$name" "$TOOLCHAIN_DIR/$name"
+              [ "$name" = "clang" ] || ln -sf "$PREBUILT_LLVM_DIR/bin/$name" "$LOCAL_BIN/$name"
+            fi
           done
-          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          ln -sf "$LLD_LINK_BIN" "$TOOLCHAIN_DIR/lld-link"
+          ln -sf "$LLD_LINK_BIN" "$LOCAL_BIN/lld-link"
+          if [ -d "/usr/local/opt" ] && [ ! -e "/usr/local/opt/llvm" ]; then
+            ln -sfn "$LLVM_PREFIX" /usr/local/opt/llvm || true
+          fi
+          echo "LLVM_PREFIX=$LLVM_PREFIX" >> "$GITHUB_ENV"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
@@ -378,7 +444,7 @@ jobs:
             STOCK_BOOT=$(find device/.cache/firmware -name boot.img -print -quit 2>/dev/null || true)
           fi
           [ -f "$STOCK_BOOT" ] || { echo "stock boot.img not found under device/.cache/firmware" >&2; exit 1; }
-          LLVM_BIN="$(brew --prefix llvm)/bin"
+          LLVM_BIN="${LLVM_PREFIX}/bin"
           make -C . selector LLVM_BIN="$LLVM_BIN" AARCH64_CC="$LLVM_BIN/clang"
           python3 tools/build_dualboot_images.py \
             --boot-dir "$WORK_DIR/boot" \
@@ -386,6 +452,7 @@ jobs:
             --selector firmware/selector/build/selector.bin \
             --output-dir dualboot-images \
             --patch-report "$PATCH_REPORT"
+          cp firmware/selector/build/selector.bin dualboot-images/selector.bin
 
       - name: dual-boot images
         uses: actions/upload-artifact@v4
