@@ -222,7 +222,10 @@ jobs:
             GLSLANG_TMP="$(mktemp -d)"
             curl -fsSL "https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz" \
               | tar -xz -C "$GLSLANG_TMP"
-            find "$GLSLANG_TMP" -type f \( -name glslangValidator -o -name glslang \) -exec cp -f {} "$LOCAL_BIN/" \;
+            find "$GLSLANG_TMP" \( -type f -o -type l \) \( -name glslangValidator -o -name glslang \) -exec cp -fL {} "$LOCAL_BIN/" \;
+            if [ -x "$LOCAL_BIN/glslang" ] && [ ! -e "$LOCAL_BIN/glslangValidator" ]; then
+              ln -sf "$LOCAL_BIN/glslang" "$LOCAL_BIN/glslangValidator"
+            fi
             chmod +x "$LOCAL_BIN"/glslang*
             rm -rf "$GLSLANG_TMP"
           fi
