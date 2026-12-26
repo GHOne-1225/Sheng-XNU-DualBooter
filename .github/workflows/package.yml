@@ -417,17 +417,23 @@ jobs:
               ln -sf "$PREBUILT_LLVM_DIR/bin/$name" "$TOOLCHAIN_DIR/$name"
             fi
           done
-          for name in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump; do
+          for name in llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-objdump llvm-size llvm-readelf; do
             if [ -x "$HOST_LLVM_PREFIX/bin/$name" ]; then
               ln -sf "$HOST_LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
             elif [ -x "$UEFI_LLVM_PREFIX/bin/$name" ]; then
               ln -sf "$UEFI_LLVM_PREFIX/bin/$name" "$LOCAL_BIN/$name"
             fi
           done
+          LLD_BIN_DIR="$(dirname "$LLD_LINK_BIN")"
+          for name in lld lld-link ld.lld ld64.lld; do
+            if [ -x "$LLD_BIN_DIR/$name" ]; then
+              ln -sf "$LLD_BIN_DIR/$name" "$LOCAL_BIN/$name"
+            fi
+          done
           ln -sf "$LLD_LINK_BIN" "$TOOLCHAIN_DIR/lld-link"
-          ln -sf "$LLD_LINK_BIN" "$LOCAL_BIN/lld-link"
           if [ -d "/usr/local/opt" ]; then
             ln -sfn "$HOST_LLVM_PREFIX" /usr/local/opt/llvm || true
+            ln -sfn "$(dirname "$LLD_BIN_DIR")" /usr/local/opt/lld || true
           fi
           echo "LLVM_PREFIX=$HOST_LLVM_PREFIX" >> "$GITHUB_ENV"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
@@ -451,7 +457,8 @@ jobs:
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy ipsw unifdef zstd glslangValidator llvm-objcopy; do
+                   mformat mcopy mmd ipsw unifdef zstd glslangValidator \
+                   llvm-objcopy llvm-nm llvm-objdump llvm-size llvm-readelf ld.lld lld-link; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
@@ -459,11 +466,18 @@ jobs:
           done
           "$TOOLCHAIN_DIR/clang" --version | head -n 1
           "$TOOLCHAIN_DIR/lld-link" --version
+          ld.lld --version
           /usr/local/opt/llvm/bin/llvm-objcopy --version | head -n 2
           # Verify llvm-objcopy supports --globalize-symbol on Mach-O (LLVM 20+ required by build-sheng-source-storage.py)
           echo 'static void dummy(void) {}' | clang -x c -c - -o /tmp/test_macho.o
           /usr/local/opt/llvm/bin/llvm-objcopy --globalize-symbol=_dummy /tmp/test_macho.o /tmp/test_macho_out.o
           rm -f /tmp/test_macho.o /tmp/test_macho_out.o
+          # Verify patch-xnu-entry-probe.py assemble pipeline (clang --target=aarch64-none-elf + ld.lld + llvm-objcopy)
+          printf '.text\n.global _start\n_start:\n  ret\n' > /tmp/test_cave.S
+          clang --target=aarch64-none-elf -c /tmp/test_cave.S -o /tmp/test_cave.o
+          ld.lld -Ttext=0x1000 -e _start /tmp/test_cave.o -o /tmp/test_cave.elf
+          llvm-objcopy -O binary /tmp/test_cave.elf /tmp/test_cave.bin
+          rm -f /tmp/test_cave.S /tmp/test_cave.o /tmp/test_cave.elf /tmp/test_cave.bin
           [ "$ok" = 1 ]
 
       - name: platform seed
